@@ -5,7 +5,7 @@ import { Customers } from "./pages/Customers";
 import { Expenses } from "./pages/Expenses";
 import { FirebaseSetup } from "./pages/FirebaseSetup";
 import { Login } from "./pages/Login";
-import { Orders } from "./pages/Orders";
+import { OrdersWorkspace } from "./pages/Orders";
 import { Pricing } from "./pages/Pricing";
 import { Settings } from "./pages/Settings";
 import { Settlements } from "./pages/Settlements";
@@ -55,8 +55,9 @@ export default function App() {
   const page = {
     Dashboard: <Dashboard {...pageProps} onOpenOrders={() => setActivePage("Orders")} />,
     Orders: (
-      <Orders
+      <OrdersWorkspace
         {...pageProps}
+        ticketUser={auth.user}
         onDeleteOrder={data.deleteOrder}
         onSaveOrder={data.upsertOrder}
         onStatusChange={data.updateOrderStatus}

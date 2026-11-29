@@ -3,8 +3,26 @@ import { useMemo, useState } from "react";
 import { EmptyState } from "../components/common/EmptyState";
 import { AddOrderModal } from "../components/orders/AddOrderModal";
 import { OrderCard } from "../components/orders/OrderCard";
+import { PickupTickets } from "./PickupTickets";
 import { normalizeSearch, sortByDateDesc } from "../utils/helpers";
 import { ORDER_STATUSES, PAYMENT_STATUSES } from "../utils/statuses";
+
+export function OrdersWorkspace({ ticketUser, ...orderProps }) {
+  const [showTickets, setShowTickets] = useState(false);
+  return (
+    <div className="page-stack">
+      <div className="pickup-ticket-switch" role="group" aria-label="Order views">
+        <button type="button" className="secondary-button" aria-pressed={!showTickets} onClick={() => setShowTickets(false)}>
+          Orders
+        </button>
+        <button type="button" className="secondary-button" aria-pressed={showTickets} onClick={() => setShowTickets(true)}>
+          Pickup tickets
+        </button>
+      </div>
+      {showTickets ? <PickupTickets user={ticketUser} /> : <Orders {...orderProps} />}
+    </div>
+  );
+}
 
 export function Orders({
   orders,
