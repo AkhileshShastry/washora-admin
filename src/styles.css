@@ -265,6 +265,14 @@ a {
 .order-photo-dialog::backdrop { background: rgb(16 33 54 / 65%); }
 .order-photo-dialog__header { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; margin-bottom: 0.85rem; }
 .order-photo-dialog__header h2 { font-size: 1.12rem; }
+.order-photo-dialog__navigation {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-top: 0.8rem;
+  font-size: 0.85rem;
+}
 .order-photo-dialog img {
   display: block;
   margin-inline: auto;

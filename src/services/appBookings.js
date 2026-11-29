@@ -81,7 +81,7 @@ export async function readAppDirectory(user, signal) {
       pincode: ticket.pincode,
       pickupWindow: ticket.pickupWindow,
       comment: ticket.comment,
-      hasPhoto: ticket.hasPhoto,
+      photoCount: ticket.photoCount ?? (ticket.hasPhoto ? 1 : 0),
     };
   });
   return { orders, customers, error };

@@ -82,7 +82,9 @@ export function OrderCard({ order, ticketUser, onEdit, onDelete, onStatusChange 
         <div className="app-order-details">
           <p>Requested pickup {formatDate(order.pickupDate)} · {order.pickupWindow}</p>
           {order.comment ? <p className="pickup-ticket__comment"><strong>Customer comment </strong>{order.comment}</p> : null}
-          {order.hasPhoto ? <TicketPhoto user={ticketUser} reference={order.appReference} receiptId={order.receiptId} /> : null}
+          {order.photoCount > 0 ? (
+            <TicketPhoto user={ticketUser} reference={order.appReference} receiptId={order.receiptId} count={order.photoCount} />
+          ) : null}
         </div>
       ) : null}
       {error ? <p className="error-banner" role="alert">{error}</p> : null}
