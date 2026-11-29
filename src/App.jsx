@@ -13,6 +13,16 @@ import { useAuth } from "./hooks/useAuth";
 import { useWashoraData } from "./hooks/useWashoraData";
 import { initFirebaseAnalytics } from "./services/firebase";
 
+const pickupViewKey = "washora-admin-pickup-view";
+
+function initialPage() {
+  try {
+    return localStorage.getItem(pickupViewKey) === "open" ? "Pickup tickets" : "Dashboard";
+  } catch {
+    return "Dashboard";
+  }
+}
+
 function LoadingScreen() {
   return (
     <main className="loading-screen">
@@ -23,13 +33,22 @@ function LoadingScreen() {
 }
 
 export default function App() {
-  const [activePage, setActivePage] = useState("Dashboard");
+  const [activePage, setActivePage] = useState(initialPage);
   const auth = useAuth();
   const data = useWashoraData({ enabled: Boolean(auth.user) });
 
   useEffect(() => {
     initFirebaseAnalytics().catch(() => {});
   }, []);
+
+  useEffect(() => {
+    try {
+      if (activePage === "Pickup tickets") localStorage.setItem(pickupViewKey, "open");
+      else localStorage.removeItem(pickupViewKey);
+    } catch {
+      // Storage may be disabled by the browser.
+    }
+  }, [activePage]);
 
   if (auth.loading || data.loading) {
     return <LoadingScreen />;
@@ -52,12 +71,16 @@ export default function App() {
     settings: data.settings,
   };
 
+  const inPickupTickets = activePage === "Pickup tickets";
+  const mainPage = inPickupTickets ? "Orders" : activePage;
   const page = {
     Dashboard: <Dashboard {...pageProps} onOpenOrders={() => setActivePage("Orders")} />,
     Orders: (
       <OrdersWorkspace
         {...pageProps}
         ticketUser={auth.user}
+        showTickets={inPickupTickets}
+        onViewChange={(showTickets) => setActivePage(showTickets ? "Pickup tickets" : "Orders")}
         onDeleteOrder={data.deleteOrder}
         onSaveOrder={data.upsertOrder}
         onStatusChange={data.updateOrderStatus}
@@ -91,11 +114,11 @@ export default function App() {
         onUpdateSettings={data.updateSettings}
       />
     ),
-  }[activePage];
+  }[mainPage];
 
   return (
     <AppLayout
-      activePage={activePage}
+      activePage={mainPage}
       isDemoMode={data.isDemoMode}
       onLogout={auth.logout}
       onPageChange={setActivePage}

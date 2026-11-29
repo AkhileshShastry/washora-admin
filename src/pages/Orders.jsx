@@ -7,15 +7,14 @@ import { PickupTickets } from "./PickupTickets";
 import { normalizeSearch, sortByDateDesc } from "../utils/helpers";
 import { ORDER_STATUSES, PAYMENT_STATUSES } from "../utils/statuses";
 
-export function OrdersWorkspace({ ticketUser, ...orderProps }) {
-  const [showTickets, setShowTickets] = useState(false);
+export function OrdersWorkspace({ ticketUser, showTickets, onViewChange, ...orderProps }) {
   return (
     <div className="page-stack">
       <div className="pickup-ticket-switch" role="group" aria-label="Order views">
-        <button type="button" className="secondary-button" aria-pressed={!showTickets} onClick={() => setShowTickets(false)}>
+        <button type="button" className="secondary-button" aria-pressed={!showTickets} onClick={() => onViewChange(false)}>
           Orders
         </button>
-        <button type="button" className="secondary-button" aria-pressed={showTickets} onClick={() => setShowTickets(true)}>
+        <button type="button" className="secondary-button" aria-pressed={showTickets} onClick={() => onViewChange(true)}>
           Pickup tickets
         </button>
       </div>

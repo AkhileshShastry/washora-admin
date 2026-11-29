@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { EmptyState } from "../components/common/EmptyState";
 import { StatusPill } from "../components/common/StatusPill";
 import { formatDate } from "../utils/helpers";
@@ -88,11 +88,19 @@ export function PickupTickets({ user }) {
     return () => controller.abort();
   }, [request, user]);
 
-  function load(before) {
+  const load = useCallback((before) => {
     setError("");
     setLoading(true);
     setRequest({ before });
-  }
+  }, []);
+
+  useEffect(() => {
+    function refreshWhenVisible() {
+      if (document.visibilityState === "visible") load(null);
+    }
+    document.addEventListener("visibilitychange", refreshWhenVisible);
+    return () => document.removeEventListener("visibilitychange", refreshWhenVisible);
+  }, [load]);
 
   return (
     <section className="page-stack" aria-label="Pickup tickets">
