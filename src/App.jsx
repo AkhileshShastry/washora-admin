@@ -1,23 +1,25 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { AppLayout } from "./components/layout/AppLayout";
 import { Dashboard } from "./pages/Dashboard";
 import { Customers } from "./pages/Customers";
 import { Expenses } from "./pages/Expenses";
 import { FirebaseSetup } from "./pages/FirebaseSetup";
 import { Login } from "./pages/Login";
-import { OrdersWorkspace } from "./pages/Orders";
+import { Orders } from "./pages/Orders";
 import { Pricing } from "./pages/Pricing";
 import { Settings } from "./pages/Settings";
 import { Settlements } from "./pages/Settlements";
 import { useAuth } from "./hooks/useAuth";
 import { useWashoraData } from "./hooks/useWashoraData";
+import { useAppDirectory } from "./hooks/useAppDirectory";
+import { requestAppBooking } from "./services/appBookings";
 import { initFirebaseAnalytics } from "./services/firebase";
 
 const pickupViewKey = "washora-admin-pickup-view";
 
 function initialPage() {
   try {
-    return localStorage.getItem(pickupViewKey) === "open" ? "Pickup tickets" : "Dashboard";
+    return localStorage.getItem(pickupViewKey) === "open" ? "Orders" : "Dashboard";
   } catch {
     return "Dashboard";
   }
@@ -36,6 +38,9 @@ export default function App() {
   const [activePage, setActivePage] = useState(initialPage);
   const auth = useAuth();
   const data = useWashoraData({ enabled: Boolean(auth.user) });
+  const { orders: appOrders, customers: appCustomers, error: appError, refresh } = useAppDirectory(auth.user);
+  const orders = useMemo(() => [...data.orders, ...appOrders], [data.orders, appOrders]);
+  const customers = useMemo(() => [...data.customers, ...appCustomers], [data.customers, appCustomers]);
 
   useEffect(() => {
     initFirebaseAnalytics().catch(() => {});
@@ -43,12 +48,16 @@ export default function App() {
 
   useEffect(() => {
     try {
-      if (activePage === "Pickup tickets") localStorage.setItem(pickupViewKey, "open");
+      if (activePage === "Orders") localStorage.setItem(pickupViewKey, "open");
       else localStorage.removeItem(pickupViewKey);
     } catch {
       // Storage may be disabled by the browser.
     }
   }, [activePage]);
+
+  useEffect(() => {
+    if (activePage === "Orders" || activePage === "Customers") refresh();
+  }, [activePage, refresh]);
 
   if (auth.loading || data.loading) {
     return <LoadingScreen />;
@@ -63,30 +72,57 @@ export default function App() {
   }
 
   const pageProps = {
-    orders: data.orders,
-    customers: data.customers,
+    orders,
+    customers,
     expenses: data.expenses,
     settlements: data.settlements,
     priceItems: data.priceItems,
     settings: data.settings,
   };
 
-  const inPickupTickets = activePage === "Pickup tickets";
-  const mainPage = inPickupTickets ? "Orders" : activePage;
+  async function changeAppRecord(path, method, query, body) {
+    await requestAppBooking(auth.user, path, { method, query, body });
+    refresh();
+  }
+
+  function saveOrder(order) {
+    return order.appReference
+      ? changeAppRecord("orders", "PATCH", { reference: order.appReference }, order)
+      : data.upsertOrder(order);
+  }
+
+  function changeOrderStatus(id, patch) {
+    const order = appOrders.find((entry) => entry.id === id);
+    return order
+      ? changeAppRecord("orders", "PATCH", { reference: order.appReference }, patch)
+      : data.updateOrderStatus(id, patch);
+  }
+
+  function deleteOrder(id) {
+    const order = appOrders.find((entry) => entry.id === id);
+    return order
+      ? changeAppRecord("orders", "DELETE", { reference: order.appReference })
+      : data.deleteOrder(id);
+  }
+
+  function saveCustomer(customer) {
+    return customer.appCustomerId
+      ? changeAppRecord("customers", "PATCH", { id: customer.appCustomerId }, customer)
+      : data.upsertCustomer(customer);
+  }
+
   const page = {
     Dashboard: <Dashboard {...pageProps} onOpenOrders={() => setActivePage("Orders")} />,
     Orders: (
-      <OrdersWorkspace
+      <Orders
         {...pageProps}
         ticketUser={auth.user}
-        showTickets={inPickupTickets}
-        onViewChange={(showTickets) => setActivePage(showTickets ? "Pickup tickets" : "Orders")}
-        onDeleteOrder={data.deleteOrder}
-        onSaveOrder={data.upsertOrder}
-        onStatusChange={data.updateOrderStatus}
+        onDeleteOrder={deleteOrder}
+        onSaveOrder={saveOrder}
+        onStatusChange={changeOrderStatus}
       />
     ),
-    Customers: <Customers {...pageProps} onSaveCustomer={data.upsertCustomer} />,
+    Customers: <Customers {...pageProps} onSaveCustomer={saveCustomer} />,
     Expenses: (
       <Expenses
         expenses={data.expenses}
@@ -114,17 +150,22 @@ export default function App() {
         onUpdateSettings={data.updateSettings}
       />
     ),
-  }[mainPage];
+  }[activePage];
 
   return (
     <AppLayout
-      activePage={mainPage}
+      activePage={activePage}
       isDemoMode={data.isDemoMode}
       onLogout={auth.logout}
       onPageChange={setActivePage}
       onResetDemo={data.resetDemoData}
     >
       {data.error ? <div className="error-banner">{data.error}</div> : null}
+      {appError && (activePage === "Orders" || activePage === "Customers") ? (
+        <div className="error-banner" role="alert">
+          {appError} <button className="secondary-button" type="button" onClick={refresh}>Retry</button>
+        </div>
+      ) : null}
       {page}
     </AppLayout>
   );

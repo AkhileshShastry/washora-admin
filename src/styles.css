@@ -238,22 +238,18 @@ a {
   gap: 16px;
 }
 
-.pickup-ticket-switch {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-}
-
-.pickup-ticket-switch button[aria-pressed="true"] {
-  border-color: currentColor;
+.order-channel {
+  padding: 0.35rem 0.65rem;
+  border-radius: 0.4rem;
+  color: #084686;
+  background: #e8f3ff;
+  font-size: 0.85rem;
   font-weight: 750;
 }
-
-.pickup-ticket__toolbar h2 { margin: 0; }
-.pickup-ticket .eyebrow { overflow-wrap: anywhere; }
-.pickup-ticket__details { display: grid; gap: 0.65rem; margin: 0; }
-.pickup-ticket__details dd { margin: 0.15rem 0 0; overflow-wrap: anywhere; }
-.pickup-ticket__details dt { font-size: 0.85rem; font-weight: 700; }
+.order-channel--whatsapp { color: #175738; background: #e3f6ec; }
+.app-order-details { display: grid; gap: 0.45rem; overflow-wrap: anywhere; }
+.app-order-details p { margin: 0; }
+.customer-email { display: block; overflow-wrap: anywhere; }
 .pickup-ticket__comment { white-space: pre-wrap; }
 .pickup-ticket__photo { display: grid; justify-items: start; gap: 0.6rem; }
 .pickup-ticket__photo img { display: block; max-width: 100%; max-height: 20rem; border-radius: 0.7rem; }

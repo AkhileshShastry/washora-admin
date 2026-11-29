@@ -3,31 +3,15 @@ import { useMemo, useState } from "react";
 import { EmptyState } from "../components/common/EmptyState";
 import { AddOrderModal } from "../components/orders/AddOrderModal";
 import { OrderCard } from "../components/orders/OrderCard";
-import { PickupTickets } from "./PickupTickets";
 import { normalizeSearch, sortByDateDesc } from "../utils/helpers";
 import { ORDER_STATUSES, PAYMENT_STATUSES } from "../utils/statuses";
-
-export function OrdersWorkspace({ ticketUser, showTickets, onViewChange, ...orderProps }) {
-  return (
-    <div className="page-stack">
-      <div className="pickup-ticket-switch" role="group" aria-label="Order views">
-        <button type="button" className="secondary-button" aria-pressed={!showTickets} onClick={() => onViewChange(false)}>
-          Orders
-        </button>
-        <button type="button" className="secondary-button" aria-pressed={showTickets} onClick={() => onViewChange(true)}>
-          Pickup tickets
-        </button>
-      </div>
-      {showTickets ? <PickupTickets user={ticketUser} /> : <Orders {...orderProps} />}
-    </div>
-  );
-}
 
 export function Orders({
   orders,
   customers,
   priceItems,
   settings,
+  ticketUser,
   onDeleteOrder,
   onSaveOrder,
   onStatusChange,
@@ -44,7 +28,7 @@ export function Orders({
     return sortByDateDesc(orders).filter((order) => {
       const matchesSearch = search
         ? normalizeSearch(
-            `${order.receiptId} ${order.customerName} ${order.phone} ${order.address} ${order.area}`,
+            `${order.receiptId} ${order.appReference || ""} ${order.customerName} ${order.phone} ${order.address} ${order.area}`,
           ).includes(search)
         : true;
       const matchesStatus = status === "All" || order.orderStatus === status;
@@ -102,6 +86,7 @@ export function Orders({
             <OrderCard
               key={order.id}
               order={order}
+              ticketUser={ticketUser}
               onDelete={onDeleteOrder}
               onEdit={openEditOrder}
               onStatusChange={onStatusChange}
@@ -112,16 +97,17 @@ export function Orders({
         )}
       </section>
 
-      <AddOrderModal
-        open={modalOpen}
-        order={editingOrder}
-        orders={orders}
-        customers={customers}
-        priceItems={priceItems}
-        settings={settings}
-        onClose={() => setModalOpen(false)}
-        onSave={onSaveOrder}
-      />
+      {modalOpen ? (
+        <AddOrderModal
+          order={editingOrder}
+          orders={orders}
+          customers={customers}
+          priceItems={priceItems}
+          settings={settings}
+          onClose={() => setModalOpen(false)}
+          onSave={onSaveOrder}
+        />
+      ) : null}
     </div>
   );
 }

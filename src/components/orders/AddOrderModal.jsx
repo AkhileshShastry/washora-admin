@@ -1,5 +1,5 @@
 import { Plus, Save, Trash2, X } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { calculateOrderTotals } from "../../utils/calculations";
 import {
   calculateDeliveryCharge,
@@ -34,13 +34,13 @@ function createDraft(order, orders, priceItems) {
       orderDate: toInputDate(order.orderDate),
       pickupDate: toInputDate(order.pickupDate),
       deliveryDate: toInputDate(order.deliveryDate),
-      items: order.items?.length ? order.items : [createLine(priceItems)],
+      items: order.appReference || order.items?.length ? order.items || [] : [createLine(priceItems)],
     };
   }
 
   return {
     id: "",
-    receiptId: makeReceiptId(orders),
+    receiptId: makeReceiptId(orders.filter((item) => item.source !== "app")),
     orderDate: toInputDate(new Date()),
     customerId: "",
     customerName: "",
@@ -66,15 +66,10 @@ function createDraft(order, orders, priceItems) {
   };
 }
 
-export function AddOrderModal({ open, order, orders, customers, priceItems, settings, onClose, onSave }) {
+export function AddOrderModal({ order, orders, customers, priceItems, settings, onClose, onSave }) {
   const [draft, setDraft] = useState(() => createDraft(order, orders, priceItems));
   const [saving, setSaving] = useState(false);
-
-  useEffect(() => {
-    if (open) {
-      setDraft(createDraft(order, orders, priceItems));
-    }
-  }, [open, order, orders, priceItems]);
+  const [error, setError] = useState("");
 
   const routeDistanceKm = calculateRouteDistanceKm({
     business: settings?.businessLocation,
@@ -90,10 +85,6 @@ export function AddOrderModal({ open, order, orders, customers, priceItems, sett
     () => calculateOrderTotals(draft.items || [], deliveryCharge),
     [deliveryCharge, draft.items],
   );
-
-  if (!open) {
-    return null;
-  }
 
   const updateField = (field, value) => {
     setDraft((current) => ({
@@ -140,6 +131,7 @@ export function AddOrderModal({ open, order, orders, customers, priceItems, sett
   const handleSubmit = async (event) => {
     event.preventDefault();
     setSaving(true);
+    setError("");
 
     try {
       await onSave({
@@ -150,6 +142,8 @@ export function AddOrderModal({ open, order, orders, customers, priceItems, sett
         id: draft.id || draft.receiptId.toLowerCase(),
       });
       onClose();
+    } catch (cause) {
+      setError(cause.message || "Could not save the order.");
     } finally {
       setSaving(false);
     }
@@ -169,6 +163,7 @@ export function AddOrderModal({ open, order, orders, customers, priceItems, sett
         </div>
 
         <form className="form-grid" onSubmit={handleSubmit}>
+          {error ? <p className="error-banner form-grid__wide" role="alert">{error}</p> : null}
           <label>
             <span>Receipt</span>
             <input value={draft.receiptId} onChange={(event) => updateField("receiptId", event.target.value)} />
@@ -186,7 +181,8 @@ export function AddOrderModal({ open, order, orders, customers, priceItems, sett
 
           <label className="form-grid__wide">
             <span>Customer</span>
-            <select value={draft.customerId} onChange={(event) => selectCustomer(event.target.value)}>
+            <select value={draft.customerId} disabled={Boolean(draft.appReference)}
+              onChange={(event) => selectCustomer(event.target.value)}>
               <option value="">New customer</option>
               {customers.map((customer) => (
                 <option key={customer.id} value={customer.id}>

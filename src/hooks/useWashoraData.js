@@ -138,17 +138,18 @@ export function useWashoraData({ enabled = true } = {}) {
         longitude: order.longitude,
         notes: order.customerNotes || "",
       };
+      const saveCustomer = customer.name && !/^online-[a-f0-9]{32}$/.test(customerId);
 
       if (isFirebaseConfigured) {
         await upsertDocument("orders", id, payload);
-        if (customer.name) {
+        if (saveCustomer) {
           await upsertDocument("customers", customerId, customer);
         }
       } else if (isDemoModeEnabled) {
         setLocalData((current) => ({
           ...current,
           orders: [...current.orders.filter((item) => item.id !== id), payload],
-          customers: customer.name
+          customers: saveCustomer
             ? [...current.customers.filter((item) => item.id !== customerId), customer]
             : current.customers,
         }));
