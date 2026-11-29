@@ -27,6 +27,7 @@ export function OrderCard({ order, ticketUser, onEdit, onDelete, onStatusChange 
   const serviceSummary = (order.items || [])
     .map((item) => `${item.quantity} x ${item.serviceType}`)
     .join(", ");
+  const requestedServices = (order.requestedServices || []).map(({ label, quantity }) => `${quantity} × ${label}`).join(", ");
 
   async function run(action) {
     setBusy(true);
@@ -77,10 +78,11 @@ export function OrderCard({ order, ticketUser, onEdit, onDelete, onStatusChange 
         ) : null}
       </div>
 
-      <p className="order-card__services">{serviceSummary || order.serviceType || "No items"}</p>
+      <p className="order-card__services">{serviceSummary || requestedServices || order.serviceType || "No items"}</p>
       {fromApp ? (
         <div className="app-order-details">
           <p>Requested pickup {formatDate(order.pickupDate)} · {order.pickupWindow}</p>
+          {serviceSummary && requestedServices ? <p><strong>Requested services </strong>{requestedServices}</p> : null}
           {order.comment ? <p className="pickup-ticket__comment"><strong>Customer comment </strong>{order.comment}</p> : null}
           {order.photoCount > 0 ? (
             <TicketPhoto user={ticketUser} reference={order.appReference} receiptId={order.receiptId} count={order.photoCount} />

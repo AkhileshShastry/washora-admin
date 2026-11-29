@@ -3,6 +3,7 @@ import { useMemo, useState } from "react";
 import { EmptyState } from "../components/common/EmptyState";
 import { AddOrderModal } from "../components/orders/AddOrderModal";
 import { OrderCard } from "../components/orders/OrderCard";
+import { OrderNotifications } from "../components/orders/OrderNotifications";
 import { normalizeSearch, sortByDateDesc } from "../utils/helpers";
 import { ORDER_STATUSES, PAYMENT_STATUSES } from "../utils/statuses";
 
@@ -60,6 +61,8 @@ export function Orders({
           Order
         </button>
       </section>
+
+      <OrderNotifications user={ticketUser} />
 
       <section className="filter-row">
         <select value={status} onChange={(event) => setStatus(event.target.value)}>

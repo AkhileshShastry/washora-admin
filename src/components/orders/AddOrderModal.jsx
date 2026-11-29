@@ -266,7 +266,10 @@ export function AddOrderModal({ order, customers, priceItems, settings, onClose,
               </button>
             </div>
 
-            {draft.appReference && draft.serviceType ? <p className="order-requested-service">Requested service · {draft.serviceType}</p> : null}
+            {draft.appReference && draft.requestedServices?.length ? (
+              <p className="order-requested-service">Requested services · {draft.requestedServices
+                .map(({ label, quantity }) => `${quantity} × ${label}`).join(", ")}</p>
+            ) : null}
 
             {draft.items.map((item) => (
               <div className="line-item" key={item.id}>

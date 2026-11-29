@@ -78,6 +78,7 @@ export async function readAppDirectory(user, signal) {
       source: "app",
       orderStatus: ticket.orderStatus,
       serviceType: ticket.service,
+      requestedServices: ticket.requestedServices ?? (ticket.service ? [{ label: ticket.service, quantity: 1 }] : []),
       pincode: ticket.pincode,
       pickupWindow: ticket.pickupWindow,
       comment: ticket.comment,

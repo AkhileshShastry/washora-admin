@@ -14,12 +14,14 @@ import { useWashoraData } from "./hooks/useWashoraData";
 import { useAppDirectory } from "./hooks/useAppDirectory";
 import { requestAppBooking } from "./services/appBookings";
 import { initFirebaseAnalytics } from "./services/firebase";
+import { disableOrderPush } from "./services/orderPush";
 
 const pickupViewKey = "washora-admin-pickup-view";
 
 function initialPage() {
   try {
-    return localStorage.getItem(pickupViewKey) === "open" ? "Orders" : "Dashboard";
+    return new URLSearchParams(location.search).has("orders") || localStorage.getItem(pickupViewKey) === "open"
+      ? "Orders" : "Dashboard";
   } catch {
     return "Dashboard";
   }
@@ -58,6 +60,19 @@ export default function App() {
   useEffect(() => {
     if (activePage === "Orders" || activePage === "Customers") refresh();
   }, [activePage, refresh]);
+
+  useEffect(() => {
+    const worker = navigator.serviceWorker;
+    function onNotification({ data: message }) {
+      if (message === "washora-new-order") refresh();
+      if (message === "washora-open-orders") {
+        setActivePage("Orders");
+        refresh();
+      }
+    }
+    worker?.addEventListener("message", onNotification);
+    return () => worker?.removeEventListener("message", onNotification);
+  }, [refresh]);
 
   if (auth.loading || data.loading) {
     return <LoadingScreen />;
@@ -156,7 +171,10 @@ export default function App() {
     <AppLayout
       activePage={activePage}
       isDemoMode={data.isDemoMode}
-      onLogout={auth.logout}
+      onLogout={async () => {
+        await disableOrderPush(auth.user).catch(() => {});
+        await auth.logout();
+      }}
       onPageChange={setActivePage}
       onResetDemo={data.resetDemoData}
     >
