@@ -13,7 +13,7 @@ export function useAppDirectory(user) {
     const controller = new AbortController();
     readAppDirectory(user, controller.signal)
       .then((data) => {
-        if (!controller.signal.aborted) setDirectory({ ...data, uid: user.uid, error: "" });
+        if (!controller.signal.aborted) setDirectory({ ...data, uid: user.uid });
       })
       .catch((error) => {
         if (!controller.signal.aborted) setDirectory({ ...empty, uid: user.uid, error: error.message });

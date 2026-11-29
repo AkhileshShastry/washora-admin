@@ -1,4 +1,6 @@
 import { calculateOrderTotals } from "../utils/calculations";
+import { assignAppOrderNumbers } from "./dataService";
+import { isFirebaseConfigured } from "./firebase";
 
 const baseUrl = import.meta.env.VITE_WASHORA_TICKET_API_URL || "https://washora-user.vercel.app";
 
@@ -42,13 +44,24 @@ export async function readAppDirectory(user, signal) {
     readPages(user, "tickets", "tickets", "before", signal),
     readPages(user, "customers", "customers", "after", signal),
   ]);
+  let orderNumbers = new Map();
+  let error = "";
+  if (isFirebaseConfigured) {
+    try {
+      const references = tickets.map((ticket) => ticket.reference).reverse();
+      orderNumbers = await assignAppOrderNumbers(references, signal);
+    } catch (cause) {
+      signal?.throwIfAborted();
+      console.error("Could not load app order numbers", cause);
+      error = "Could not load some order IDs. Try again.";
+    }
+  }
   const customers = profiles.map((profile) => ({
     ...profile, id: `online-${profile.id}`, appCustomerId: profile.id, source: "app",
   }));
   const orders = tickets.map((ticket) => {
     const details = ticket.details || {};
     return {
-      receiptId: ticket.reference,
       orderDate: ticket.createdAt,
       customerName: ticket.name,
       phone: ticket.phone,
@@ -58,6 +71,7 @@ export async function readAppDirectory(user, signal) {
       paymentStatus: "Pending",
       ...details,
       ...calculateOrderTotals(details.items || [], details.deliveryCharge),
+      receiptId: orderNumbers.get(ticket.reference) || "",
       id: `app-${ticket.reference}`,
       appReference: ticket.reference,
       customerId: `online-${ticket.customerId}`,
@@ -70,5 +84,5 @@ export async function readAppDirectory(user, signal) {
       hasPhoto: ticket.hasPhoto,
     };
   });
-  return { orders, customers };
+  return { orders, customers, error };
 }

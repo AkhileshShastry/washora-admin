@@ -100,7 +100,6 @@ export function Orders({
       {modalOpen ? (
         <AddOrderModal
           order={editingOrder}
-          orders={orders}
           customers={customers}
           priceItems={priceItems}
           settings={settings}

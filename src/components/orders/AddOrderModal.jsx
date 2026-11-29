@@ -6,7 +6,7 @@ import {
   calculateFuelCostPerKm,
   calculateRouteDistanceKm,
 } from "../../utils/distance";
-import { formatCurrency, makeReceiptId, toInputDate } from "../../utils/helpers";
+import { formatCurrency, toInputDate } from "../../utils/helpers";
 import {
   ORDER_STATUSES,
   PAYMENT_MODES,
@@ -27,7 +27,7 @@ function createLine(priceItems) {
   };
 }
 
-function createDraft(order, orders, priceItems) {
+function createDraft(order, priceItems) {
   if (order) {
     return {
       ...order,
@@ -40,7 +40,6 @@ function createDraft(order, orders, priceItems) {
 
   return {
     id: "",
-    receiptId: makeReceiptId(orders.filter((item) => item.source !== "app")),
     orderDate: toInputDate(new Date()),
     customerId: "",
     customerName: "",
@@ -66,8 +65,8 @@ function createDraft(order, orders, priceItems) {
   };
 }
 
-export function AddOrderModal({ order, orders, customers, priceItems, settings, onClose, onSave }) {
-  const [draft, setDraft] = useState(() => createDraft(order, orders, priceItems));
+export function AddOrderModal({ order, customers, priceItems, settings, onClose, onSave }) {
+  const [draft, setDraft] = useState(() => createDraft(order, priceItems));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
@@ -139,7 +138,6 @@ export function AddOrderModal({ order, orders, customers, priceItems, settings, 
         ...totals,
         routeDistanceKm,
         deliveryCharge,
-        id: draft.id || draft.receiptId.toLowerCase(),
       });
       onClose();
     } catch (cause) {
@@ -154,8 +152,8 @@ export function AddOrderModal({ order, orders, customers, priceItems, settings, 
       <section className="modal-panel" aria-modal="true" role="dialog">
         <div className="modal-panel__header">
           <div>
-            <span className="eyebrow">{order ? "Edit order" : "New order"}</span>
-            <h2>{draft.receiptId}</h2>
+            {draft.receiptId ? <span className="eyebrow">{draft.receiptId}</span> : null}
+            <h2>{order ? "Edit order" : "New order"}</h2>
           </div>
           <button className="icon-button" type="button" onClick={onClose} title="Close">
             <X size={18} />
@@ -164,11 +162,6 @@ export function AddOrderModal({ order, orders, customers, priceItems, settings, 
 
         <form className="form-grid" onSubmit={handleSubmit}>
           {error ? <p className="error-banner form-grid__wide" role="alert">{error}</p> : null}
-          <label>
-            <span>Receipt</span>
-            <input value={draft.receiptId} onChange={(event) => updateField("receiptId", event.target.value)} />
-          </label>
-
           <label>
             <span>Order date</span>
             <input

@@ -81,13 +81,18 @@ export function makeId(prefix) {
   return `${prefix}-${Date.now().toString(36)}`;
 }
 
-export function makeReceiptId(orders) {
-  const highest = orders.reduce((max, order) => {
-    const match = String(order.receiptId || "").match(/(\d+)$/);
-    return match ? Math.max(max, Number(match[1])) : max;
-  }, 0);
+export function receiptNumber(receiptId) {
+  const match = /^ws\s*-\s*(\d+)$/i.exec(String(receiptId || "").trim());
+  const number = match ? Number(match[1]) : 0;
+  return Number.isSafeInteger(number) ? number : 0;
+}
 
-  return `ws-${String(highest + 1).padStart(3, "0")}`;
+export function highestOrderNumber(orders) {
+  return orders.reduce((highest, order) => Math.max(highest, receiptNumber(order.receiptId)), 0);
+}
+
+export function formatReceiptId(number) {
+  return `WS-${String(number).padStart(3, "0")}`;
 }
 
 export function makeCustomerId(name, area, phone) {
