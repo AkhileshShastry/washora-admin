@@ -11,6 +11,7 @@ import {
 import { useState } from "react";
 import { formatCurrency, formatDate } from "../../utils/helpers";
 import { downloadInvoice } from "../../services/invoiceService";
+import { hasPendingPricing } from "../../utils/calculations";
 import { ORDER_STATUSES, PAYMENT_STATUSES } from "../../utils/statuses";
 import { StatusPill } from "../common/StatusPill";
 import { TicketPhoto } from "./TicketPhoto";
@@ -19,7 +20,7 @@ export function OrderCard({ order, ticketUser, onEdit, onDelete, onStatusChange 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const fromApp = order.source === "app";
-  const priced = !fromApp || Boolean(order.items?.length);
+  const priced = !fromApp || !hasPendingPricing(order.items);
   const canDownload = priced && Boolean(order.receiptId);
   const phone = String(order.phone || "").replace(/\D/g, "");
   const contactNumber = fromApp && phone.length === 10 ? `91${phone}` : phone;

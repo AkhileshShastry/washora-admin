@@ -851,6 +851,19 @@ a {
   gap: 8px;
 }
 
+.order-pending {
+  padding: 0.75rem 0.85rem;
+  border: 1px solid #f2dba5;
+  border-radius: 0.55rem;
+  color: #71440b;
+  background: #fff8e8;
+}
+
+.order-pending h3 { margin: 0; font-size: 0.92rem; }
+.order-pending ul { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; margin: 0.3rem 0 0; padding: 0; list-style: none; }
+.order-pending a { color: inherit; font-size: 0.84rem; font-weight: 650; text-underline-offset: 0.16em; }
+.order-requested-service { margin: 0; color: var(--muted); font-size: 0.86rem; }
+
 label {
   display: grid;
   gap: 6px;

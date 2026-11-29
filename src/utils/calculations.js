@@ -61,6 +61,14 @@ export function calculateOrderTotals(items, deliveryCharge = 0) {
   };
 }
 
+export function hasPendingPricing(items = []) {
+  return !items.length || items.some((item) =>
+    !item.serviceType?.trim() || !(Number(item.quantity) > 0) ||
+    item.customerPrice == null || item.customerPrice === "" ||
+    !Number.isFinite(Number(item.customerPrice)) || Number(item.customerPrice) < 0,
+  );
+}
+
 export function buildDashboardMetrics({ orders, expenses, period, today = new Date() }) {
   const periodOrders = filterByPeriod(orders, "orderDate", period);
   const periodExpenses = filterByPeriod(expenses, "date", period);
