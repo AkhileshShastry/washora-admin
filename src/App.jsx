@@ -110,10 +110,10 @@ export default function App() {
     refresh();
   }
 
-  function saveOrder(order) {
+  function saveOrder(order, originalReceiptId) {
     return order.appReference
       ? changeAppRecord("orders", "PATCH", { reference: order.appReference }, order)
-      : data.upsertOrder(order);
+      : data.upsertOrder(order, originalReceiptId);
   }
 
   function changeOrderStatus(id, patch) {

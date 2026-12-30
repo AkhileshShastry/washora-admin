@@ -6,7 +6,7 @@ import {
   calculateFuelCostPerKm,
   calculateRouteDistanceKm,
 } from "../../utils/distance";
-import { formatCurrency, toInputDate } from "../../utils/helpers";
+import { formatCurrency, formatReceiptId, receiptNumber, toInputDate } from "../../utils/helpers";
 import {
   ORDER_STATUSES,
   PAYMENT_MODES,
@@ -146,12 +146,16 @@ export function AddOrderModal({ order, customers, priceItems, settings, onClose,
     setError("");
 
     try {
+      const editingReceipt = order && !draft.appReference && draft.receiptId !== order.receiptId;
+      const number = receiptNumber(draft.receiptId);
+      if (editingReceipt && !number) throw new Error("Enter a positive order ID such as WS-022.");
       await onSave({
         ...draft,
+        ...(editingReceipt ? { receiptId: formatReceiptId(number) } : {}),
         ...totals,
         routeDistanceKm,
         deliveryCharge,
-      });
+      }, order?.receiptId);
       onClose();
     } catch (cause) {
       setError(cause.message || "Could not save the order.");
@@ -165,7 +169,7 @@ export function AddOrderModal({ order, customers, priceItems, settings, onClose,
       <section className="modal-panel" aria-modal="true" role="dialog" aria-labelledby="order-dialog-title">
         <div className="modal-panel__header">
           <div>
-            {draft.receiptId ? <span className="eyebrow">{draft.receiptId}</span> : null}
+            {draft.appReference && draft.receiptId ? <span className="eyebrow">{draft.receiptId}</span> : null}
             <h2 id="order-dialog-title">{order ? "Edit order" : "New order"}</h2>
           </div>
           <button className="icon-button" type="button" onClick={onClose} title="Close">
@@ -175,6 +179,17 @@ export function AddOrderModal({ order, customers, priceItems, settings, onClose,
 
         <form className="form-grid" onSubmit={handleSubmit}>
           {error ? <p className="error-banner form-grid__wide" role="alert">{error}</p> : null}
+          {order && !draft.appReference && (
+            <label>
+              <span>Order ID</span>
+              <input
+                required
+                value={draft.receiptId || ""}
+                placeholder="WS-022"
+                onChange={(event) => updateField("receiptId", event.target.value)}
+              />
+            </label>
+          )}
           {pricingPending || paymentPending || modePending ? (
             <section className="order-pending form-grid__wide" aria-labelledby="order-pending-title">
               <h3 id="order-pending-title">Pending details</h3>

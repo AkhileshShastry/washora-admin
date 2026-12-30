@@ -3,6 +3,7 @@ import { createSeedData } from "../data/seedData";
 import {
   createExpenseSettlement,
   createNumberedOrder,
+  saveExistingOrder,
   deleteDocument,
   importDataToFirestore,
   seedFirestore,
@@ -18,7 +19,7 @@ import {
   readDemoStorageData,
 } from "../services/localStorageMigration";
 import { calculateOrderTotals } from "../utils/calculations";
-import { createReceiptAllocator, makeCustomerId, makeId } from "../utils/helpers";
+import { createReceiptAllocator, makeCustomerId, makeId, validateReceiptChange } from "../utils/helpers";
 
 function loadLocalData() {
   const stored = localStorage.getItem(DEMO_STORAGE_KEY);
@@ -119,7 +120,7 @@ export function useWashoraData({ enabled = true } = {}) {
   const data = isFirebaseConfigured ? remoteData : isDemoModeEnabled ? localData : emptyData();
 
   const upsertOrder = useCallback(
-    async (order) => {
+    async (order, originalReceiptId) => {
       const id = order.id;
       const customerId =
         order.customerId || makeCustomerId(order.customerName, order.area || order.address, order.phone);
@@ -143,11 +144,14 @@ export function useWashoraData({ enabled = true } = {}) {
 
       if (isFirebaseConfigured) {
         if (!id) return createNumberedOrder(payload, saveCustomer ? customer : null);
-        await upsertDocument("orders", id, payload);
+        await saveExistingOrder(payload, originalReceiptId);
         if (saveCustomer) {
           await upsertDocument("customers", customerId, customer);
         }
       } else if (isDemoModeEnabled) {
+        if (id && originalReceiptId !== payload.receiptId) {
+          validateReceiptChange(localData.orders, id, payload.receiptId);
+        }
         setLocalData((current) => {
           const receiptId = id ? payload.receiptId : createReceiptAllocator(current.orders)();
           const saved = { ...payload, receiptId, id: id || receiptId.toLowerCase() };
@@ -163,7 +167,7 @@ export function useWashoraData({ enabled = true } = {}) {
 
       return payload;
     },
-    [setLocalData],
+    [setLocalData, localData.orders],
   );
 
   const updateOrderStatus = useCallback(
