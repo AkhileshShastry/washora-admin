@@ -82,12 +82,17 @@ export function makeId(prefix) {
 }
 
 export function makeReceiptId(orders) {
-  const highest = orders.reduce((max, order) => {
-    const match = String(order.receiptId || "").match(/(\d+)$/);
-    return match ? Math.max(max, Number(match[1])) : max;
-  }, 0);
+  const used = new Set();
+  for (const order of orders) {
+    for (const value of [order.receiptId, order.id]) {
+      const match = String(value || "").trim().match(/^ws-(\d+)$/i);
+      if (match) used.add(Number(match[1]));
+    }
+  }
 
-  return `ws-${String(highest + 1).padStart(3, "0")}`;
+  let next = 1;
+  while (used.has(next)) next += 1;
+  return `WS-${String(next).padStart(3, "0")}`;
 }
 
 export function makeCustomerId(name, area, phone) {
