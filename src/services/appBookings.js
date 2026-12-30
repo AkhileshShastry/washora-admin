@@ -2,7 +2,9 @@ import { calculateOrderTotals } from "../utils/calculations";
 import { assignAppOrderNumbers } from "./dataService";
 import { isFirebaseConfigured } from "./firebase";
 
-const baseUrl = import.meta.env.VITE_WASHORA_TICKET_API_URL || "https://washora-user.vercel.app";
+const baseUrl = import.meta.env.DEV
+  ? window.location.origin
+  : import.meta.env.VITE_WASHORA_TICKET_API_URL || "https://washora-user.vercel.app";
 
 export async function requestAppBooking(user, path, { query = {}, method = "GET", body, signal } = {}) {
   const url = new URL(`/api/admin/${path}`, baseUrl);

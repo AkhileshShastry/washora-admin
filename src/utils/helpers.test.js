@@ -1,6 +1,19 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createReceiptAllocator } from "./helpers.js";
+import { createReceiptAllocator, validateReceiptChange } from "./helpers.js";
+
+test("correct a duplicate receipt without taking another order or app reservation", () => {
+  const records = [
+    { id: "ws-021", receiptId: "WS-021" },
+    { id: "older", receiptId: "ws-021" },
+    { id: "ws-023", receiptId: "WS-025" },
+    { reference: "booking", receiptId: "WS-024" },
+  ];
+  assert.doesNotThrow(() => validateReceiptChange(records, "ws-021", "WS-022"));
+  for (const value of ["ws-21", "WS-023", "ws-0024", "WS-025", "WS-000", "invalid"]) {
+    assert.throws(() => validateReceiptChange(records, "ws-021", value));
+  }
+});
 
 function makeReceiptId(orders) {
   return createReceiptAllocator(orders)();

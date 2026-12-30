@@ -95,6 +95,14 @@ export function formatReceiptId(number) {
   return `WS-${String(number).padStart(3, "0")}`;
 }
 
+export function validateReceiptChange(records, id, receiptId) {
+  const number = receiptNumber(receiptId);
+  if (!number) throw new Error("Enter a positive order ID such as WS-022.");
+  const taken = records.some((record) => record.id !== id &&
+    (receiptNumber(record.receiptId) === number || receiptNumber(record.id) === number));
+  if (taken) throw new Error("This order ID is already in use or reserved. Choose another number.");
+}
+
 export function createReceiptAllocator(orders) {
   const used = new Set();
   for (const order of orders) {

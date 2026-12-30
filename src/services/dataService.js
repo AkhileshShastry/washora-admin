@@ -1,5 +1,5 @@
 import { createSeedData } from "../data/seedData";
-import { createReceiptAllocator, highestOrderNumber, receiptNumber } from "../utils/helpers";
+import { createReceiptAllocator, highestOrderNumber, receiptNumber, validateReceiptChange } from "../utils/helpers";
 import { getFirebaseDb } from "./firebase";
 
 const COLLECTIONS = {
@@ -96,6 +96,7 @@ async function loadReceiptAllocator(api, transaction, sequence) {
   let lastNumber = Math.max(highestOrderNumber(records), counter.data()?.lastNumber || 0);
   return {
     allocate,
+    records,
     saveSequence(receiptId) {
       lastNumber = Math.max(lastNumber, receiptNumber(receiptId));
       transaction.set(sequence, { lastNumber, revision: (counter.data()?.revision || 0) + 1 });
@@ -103,8 +104,35 @@ async function loadReceiptAllocator(api, transaction, sequence) {
   };
 }
 
+export async function saveExistingOrder(order, originalReceiptId) {
+  const api = await getFirestoreApi();
+  const { db, doc, runTransaction, serverTimestamp } = api;
+  const ref = doc(db, COLLECTIONS.orders, order.id);
+  const sequence = doc(db, COLLECTIONS.settings, "order-sequence");
+  await runTransaction(db, async (transaction) => {
+    const current = await transaction.get(ref);
+    if (!current.exists()) throw new Error("This order has been deleted.");
+    const previous = current.data().receiptId;
+    if (previous !== originalReceiptId && previous !== order.receiptId) {
+      throw new Error("The order ID changed. Reopen this order and try again.");
+    }
+    if (previous !== order.receiptId) {
+      const { records, saveSequence } = await loadReceiptAllocator(api, transaction, sequence);
+      validateReceiptChange(records, order.id, order.receiptId);
+      saveSequence(order.receiptId);
+    }
+    transaction.update(ref, withTimestamps(order, serverTimestamp));
+  });
+}
+
 export async function releaseAppOrderNumber(reference) {
-  await deleteDocument("settings", `app-order-number-${reference}`);
+  const { db, doc, writeBatch } = await getFirestoreApi();
+  const batch = writeBatch(db);
+  batch.delete(doc(db, COLLECTIONS.settings, `app-order-number-${reference}`));
+  // An older ticket list can finish loading after the cancellation succeeds.
+  // Keep only a cancellation marker so it cannot reserve a number again.
+  batch.set(doc(db, COLLECTIONS.settings, `cancelled-booking-${reference}`), { cancelled: true });
+  await batch.commit();
 }
 
 export async function assignAppOrderNumbers(references, signal) {
@@ -130,8 +158,12 @@ export async function assignAppOrderNumbers(references, signal) {
       const refs = entries.map((reference) => doc(settings, `app-order-number-${reference}`));
       const { allocate, saveSequence } = await loadReceiptAllocator(api, transaction, sequence);
       const mappings = await Promise.all(refs.map((ref) => transaction.get(ref)));
+      const cancellations = await Promise.all(entries.map((reference) =>
+        transaction.get(doc(settings, `cancelled-booking-${reference}`)),
+      ));
       let lastAssigned;
       const result = entries.map((reference, index) => {
+        if (cancellations[index].exists()) return [reference, ""];
         const existing = mappings[index].data()?.receiptId;
         if (existing) return [reference, existing];
         const receiptId = allocate();
