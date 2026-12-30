@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { makeReceiptId } from "./helpers.js";
+import { createReceiptAllocator } from "./helpers.js";
+
+function makeReceiptId(orders) {
+  return createReceiptAllocator(orders)();
+}
 
 test("new orders reuse deleted receipt numbers without renumbering other orders", () => {
   const orders = Array.from({ length: 22 }, (_, index) => ({
@@ -13,4 +17,9 @@ test("new orders reuse deleted receipt numbers without renumbering other orders"
   assert.equal(makeReceiptId(remaining), "WS-021");
   assert.equal(remaining.at(-1).receiptId, "ws-022");
   assert.equal(makeReceiptId([...remaining, { id: "ws-021" }]), "WS-023");
+});
+
+test("a batch fills gaps and skips existing app assignments", () => {
+  const allocate = createReceiptAllocator([{ receiptId: "ws - 002" }, { id: "WS-004" }]);
+  assert.deepEqual([allocate(), allocate(), allocate()], ["WS-001", "WS-003", "WS-005"]);
 });

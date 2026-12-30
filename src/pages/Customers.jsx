@@ -23,10 +23,12 @@ const emptyCustomer = {
 function CustomerModal({ customer, open, onClose, onSave }) {
   const [draft, setDraft] = useState(emptyCustomer);
   const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
 
   useEffect(() => {
     if (open) {
       setDraft(customer || emptyCustomer);
+      setError("");
     }
   }, [customer, open]);
 
@@ -44,6 +46,7 @@ function CustomerModal({ customer, open, onClose, onSave }) {
   const handleSubmit = async (event) => {
     event.preventDefault();
     setSaving(true);
+    setError("");
 
     try {
       await onSave({
@@ -51,6 +54,8 @@ function CustomerModal({ customer, open, onClose, onSave }) {
         id: draft.id || makeCustomerId(draft.name, draft.area || draft.address, draft.phone),
       });
       onClose();
+    } catch (cause) {
+      setError(cause.message || "Could not save the customer.");
     } finally {
       setSaving(false);
     }
@@ -70,6 +75,7 @@ function CustomerModal({ customer, open, onClose, onSave }) {
         </div>
 
         <form className="form-grid" onSubmit={handleSubmit}>
+          {error ? <p className="error-banner form-grid__wide" role="alert">{error}</p> : null}
           <label>
             <span>Customer ID</span>
             <input
@@ -89,6 +95,20 @@ function CustomerModal({ customer, open, onClose, onSave }) {
             <span>Phone</span>
             <input value={draft.phone || ""} onChange={(event) => updateField("phone", event.target.value)} />
           </label>
+
+          {draft.source === "app" ? (
+            <>
+              <label>
+                <span>Email</span>
+                <input type="email" value={draft.email || ""} readOnly />
+              </label>
+              <label>
+                <span>PIN code</span>
+                <input inputMode="numeric" maxLength={6} value={draft.pincode || ""}
+                  onChange={(event) => updateField("pincode", event.target.value)} />
+              </label>
+            </>
+          ) : null}
 
           <label>
             <span>Area</span>
@@ -163,7 +183,7 @@ export function Customers({ customers, orders, settings, onSaveCustomer }) {
       .filter((customer) =>
         search
           ? normalizeSearch(
-              `${customer.name} ${customer.phone} ${customer.address} ${customer.area} ${customer.id}`,
+              `${customer.name} ${customer.phone} ${customer.address} ${customer.area} ${customer.pincode || ""} ${customer.email || ""} ${customer.id}`,
             ).includes(search)
           : true,
       )
@@ -208,7 +228,8 @@ export function Customers({ customers, orders, settings, onSaveCustomer }) {
                 <div>
                   <h3>{customer.name}</h3>
                   <span>{customer.phone || "No phone"}</span>
-                  <p>{customer.address || customer.area || "No address"}</p>
+                  {customer.email ? <span className="customer-email">{customer.email}</span> : null}
+                  <p>{[customer.address || customer.area, customer.pincode].filter(Boolean).join(", ") || "No address"}</p>
                 </div>
                 <button
                   className="icon-button"

@@ -3,6 +3,7 @@ import { useMemo, useState } from "react";
 import { EmptyState } from "../components/common/EmptyState";
 import { AddOrderModal } from "../components/orders/AddOrderModal";
 import { OrderCard } from "../components/orders/OrderCard";
+import { OrderNotifications } from "../components/orders/OrderNotifications";
 import { normalizeSearch, sortByDateDesc } from "../utils/helpers";
 import { ORDER_STATUSES, PAYMENT_STATUSES } from "../utils/statuses";
 
@@ -11,6 +12,7 @@ export function Orders({
   customers,
   priceItems,
   settings,
+  ticketUser,
   onDeleteOrder,
   onSaveOrder,
   onStatusChange,
@@ -27,7 +29,7 @@ export function Orders({
     return sortByDateDesc(orders).filter((order) => {
       const matchesSearch = search
         ? normalizeSearch(
-            `${order.receiptId} ${order.customerName} ${order.phone} ${order.address} ${order.area}`,
+            `${order.receiptId} ${order.appReference || ""} ${order.customerName} ${order.phone} ${order.address} ${order.area}`,
           ).includes(search)
         : true;
       const matchesStatus = status === "All" || order.orderStatus === status;
@@ -60,6 +62,8 @@ export function Orders({
         </button>
       </section>
 
+      <OrderNotifications user={ticketUser} />
+
       <section className="filter-row">
         <select value={status} onChange={(event) => setStatus(event.target.value)}>
           <option value="All">All orders</option>
@@ -85,6 +89,7 @@ export function Orders({
             <OrderCard
               key={order.id}
               order={order}
+              ticketUser={ticketUser}
               onDelete={onDeleteOrder}
               onEdit={openEditOrder}
               onStatusChange={onStatusChange}
@@ -95,16 +100,16 @@ export function Orders({
         )}
       </section>
 
-      <AddOrderModal
-        open={modalOpen}
-        order={editingOrder}
-        orders={orders}
-        customers={customers}
-        priceItems={priceItems}
-        settings={settings}
-        onClose={() => setModalOpen(false)}
-        onSave={onSaveOrder}
-      />
+      {modalOpen ? (
+        <AddOrderModal
+          order={editingOrder}
+          customers={customers}
+          priceItems={priceItems}
+          settings={settings}
+          onClose={() => setModalOpen(false)}
+          onSave={onSaveOrder}
+        />
+      ) : null}
     </div>
   );
 }

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { createSeedData } from "../data/seedData";
 import {
   createExpenseSettlement,
+  createNumberedOrder,
   deleteDocument,
   importDataToFirestore,
   seedFirestore,
@@ -17,7 +18,7 @@ import {
   readDemoStorageData,
 } from "../services/localStorageMigration";
 import { calculateOrderTotals } from "../utils/calculations";
-import { makeCustomerId, makeId } from "../utils/helpers";
+import { createReceiptAllocator, makeCustomerId, makeId } from "../utils/helpers";
 
 function loadLocalData() {
   const stored = localStorage.getItem(DEMO_STORAGE_KEY);
@@ -119,7 +120,7 @@ export function useWashoraData({ enabled = true } = {}) {
 
   const upsertOrder = useCallback(
     async (order) => {
-      const id = order.id || makeId("order");
+      const id = order.id;
       const customerId =
         order.customerId || makeCustomerId(order.customerName, order.area || order.address, order.phone);
       const payload = buildOrderPayload({
@@ -138,20 +139,26 @@ export function useWashoraData({ enabled = true } = {}) {
         longitude: order.longitude,
         notes: order.customerNotes || "",
       };
+      const saveCustomer = customer.name && !/^online-[a-f0-9]{32}$/.test(customerId);
 
       if (isFirebaseConfigured) {
+        if (!id) return createNumberedOrder(payload, saveCustomer ? customer : null);
         await upsertDocument("orders", id, payload);
-        if (customer.name) {
+        if (saveCustomer) {
           await upsertDocument("customers", customerId, customer);
         }
       } else if (isDemoModeEnabled) {
-        setLocalData((current) => ({
-          ...current,
-          orders: [...current.orders.filter((item) => item.id !== id), payload],
-          customers: customer.name
-            ? [...current.customers.filter((item) => item.id !== customerId), customer]
-            : current.customers,
-        }));
+        setLocalData((current) => {
+          const receiptId = id ? payload.receiptId : createReceiptAllocator(current.orders)();
+          const saved = { ...payload, receiptId, id: id || receiptId.toLowerCase() };
+          return {
+            ...current,
+            orders: [...current.orders.filter((item) => item.id !== saved.id), saved],
+            customers: saveCustomer
+              ? [...current.customers.filter((item) => item.id !== customerId), customer]
+              : current.customers,
+          };
+        });
       }
 
       return payload;

@@ -1,12 +1,12 @@
 import { Plus, Save, Trash2, X } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
-import { calculateOrderTotals } from "../../utils/calculations";
+import { useMemo, useState } from "react";
+import { calculateOrderTotals, hasPendingPricing } from "../../utils/calculations";
 import {
   calculateDeliveryCharge,
   calculateFuelCostPerKm,
   calculateRouteDistanceKm,
 } from "../../utils/distance";
-import { formatCurrency, makeReceiptId, toInputDate } from "../../utils/helpers";
+import { formatCurrency, toInputDate } from "../../utils/helpers";
 import {
   ORDER_STATUSES,
   PAYMENT_MODES,
@@ -15,32 +15,31 @@ import {
   STAFF_MEMBERS,
 } from "../../utils/statuses";
 
-function createLine(priceItems) {
-  const first = priceItems.find((item) => item.active !== false);
-
+function createLine(price) {
   return {
     id: crypto?.randomUUID?.() || `${Date.now()}`,
-    serviceType: first?.serviceType || "",
+    serviceType: price?.serviceType || "",
     quantity: 1,
-    customerPrice: first?.customerPrice || 0,
-    dhobiCost: first?.dhobiCost || 0,
+    customerPrice: price?.customerPrice ?? "",
+    dhobiCost: price?.dhobiCost ?? 0,
   };
 }
 
-function createDraft(order, orders, priceItems) {
+function createDraft(order, priceItems) {
   if (order) {
     return {
       ...order,
       orderDate: toInputDate(order.orderDate),
       pickupDate: toInputDate(order.pickupDate),
       deliveryDate: toInputDate(order.deliveryDate),
-      items: order.items?.length ? order.items : [createLine(priceItems)],
+      items: order.items || [],
+      paymentStatus: order.paymentStatus || "Pending",
+      paymentMode: order.paymentMode || "",
     };
   }
 
   return {
     id: "",
-    receiptId: makeReceiptId(orders),
     orderDate: toInputDate(new Date()),
     customerId: "",
     customerName: "",
@@ -51,7 +50,7 @@ function createDraft(order, orders, priceItems) {
     longitude: "",
     routeDistanceKm: 0,
     deliveryCharge: 0,
-    items: [createLine(priceItems)],
+    items: priceItems.length ? [createLine(priceItems[0])] : [],
     orderStatus: "Order Placed",
     paymentStatus: "Pending",
     paymentMode: "UPI",
@@ -66,15 +65,11 @@ function createDraft(order, orders, priceItems) {
   };
 }
 
-export function AddOrderModal({ open, order, orders, customers, priceItems, settings, onClose, onSave }) {
-  const [draft, setDraft] = useState(() => createDraft(order, orders, priceItems));
+export function AddOrderModal({ order, customers, priceItems, settings, onClose, onSave }) {
+  const activePrices = priceItems.filter((item) => item.active !== false);
+  const [draft, setDraft] = useState(() => createDraft(order, activePrices));
   const [saving, setSaving] = useState(false);
-
-  useEffect(() => {
-    if (open) {
-      setDraft(createDraft(order, orders, priceItems));
-    }
-  }, [open, order, orders, priceItems]);
+  const [error, setError] = useState("");
 
   const routeDistanceKm = calculateRouteDistanceKm({
     business: settings?.businessLocation,
@@ -90,10 +85,9 @@ export function AddOrderModal({ open, order, orders, customers, priceItems, sett
     () => calculateOrderTotals(draft.items || [], deliveryCharge),
     [deliveryCharge, draft.items],
   );
-
-  if (!open) {
-    return null;
-  }
+  const pricingPending = hasPendingPricing(draft.items);
+  const paymentPending = !draft.paymentStatus || draft.paymentStatus === "Pending";
+  const modePending = !draft.paymentMode;
 
   const updateField = (field, value) => {
     setDraft((current) => ({
@@ -113,10 +107,19 @@ export function AddOrderModal({ open, order, orders, customers, priceItems, sett
     const price = priceItems.find((item) => item.serviceType === serviceType);
     updateLine(lineId, {
       serviceType,
-      customerPrice: price?.customerPrice || 0,
-      dhobiCost: price?.dhobiCost || 0,
+      customerPrice: price?.customerPrice ?? "",
+      dhobiCost: price?.dhobiCost ?? 0,
     });
   };
+
+  function addLine() {
+    setDraft((current) => {
+      const price = current.appReference
+        ? activePrices.find((item) => item.serviceType === current.serviceType)
+        : activePrices[0];
+      return { ...current, items: [...current.items, createLine(price)] };
+    });
+  }
 
   const selectCustomer = (customerId) => {
     const customer = customers.find((item) => item.id === customerId);
@@ -140,6 +143,7 @@ export function AddOrderModal({ open, order, orders, customers, priceItems, sett
   const handleSubmit = async (event) => {
     event.preventDefault();
     setSaving(true);
+    setError("");
 
     try {
       await onSave({
@@ -147,9 +151,10 @@ export function AddOrderModal({ open, order, orders, customers, priceItems, sett
         ...totals,
         routeDistanceKm,
         deliveryCharge,
-        id: draft.id || draft.receiptId.toLowerCase(),
       });
       onClose();
+    } catch (cause) {
+      setError(cause.message || "Could not save the order.");
     } finally {
       setSaving(false);
     }
@@ -157,11 +162,11 @@ export function AddOrderModal({ open, order, orders, customers, priceItems, sett
 
   return (
     <div className="modal-backdrop">
-      <section className="modal-panel" aria-modal="true" role="dialog">
+      <section className="modal-panel" aria-modal="true" role="dialog" aria-labelledby="order-dialog-title">
         <div className="modal-panel__header">
           <div>
-            <span className="eyebrow">{order ? "Edit order" : "New order"}</span>
-            <h2>{draft.receiptId}</h2>
+            {draft.receiptId ? <span className="eyebrow">{draft.receiptId}</span> : null}
+            <h2 id="order-dialog-title">{order ? "Edit order" : "New order"}</h2>
           </div>
           <button className="icon-button" type="button" onClick={onClose} title="Close">
             <X size={18} />
@@ -169,11 +174,17 @@ export function AddOrderModal({ open, order, orders, customers, priceItems, sett
         </div>
 
         <form className="form-grid" onSubmit={handleSubmit}>
-          <label>
-            <span>Receipt</span>
-            <input value={draft.receiptId} onChange={(event) => updateField("receiptId", event.target.value)} />
-          </label>
-
+          {error ? <p className="error-banner form-grid__wide" role="alert">{error}</p> : null}
+          {pricingPending || paymentPending || modePending ? (
+            <section className="order-pending form-grid__wide" aria-labelledby="order-pending-title">
+              <h3 id="order-pending-title">Pending details</h3>
+              <ul>
+                {pricingPending ? <li><a href="#order-pricing">Pricing pending</a></li> : null}
+                {paymentPending ? <li><a href="#order-payment-status">Payment pending</a></li> : null}
+                {modePending ? <li><a href="#order-payment-mode">Payment mode pending</a></li> : null}
+              </ul>
+            </section>
+          ) : null}
           <label>
             <span>Order date</span>
             <input
@@ -186,7 +197,8 @@ export function AddOrderModal({ open, order, orders, customers, priceItems, sett
 
           <label className="form-grid__wide">
             <span>Customer</span>
-            <select value={draft.customerId} onChange={(event) => selectCustomer(event.target.value)}>
+            <select value={draft.customerId} disabled={Boolean(draft.appReference)}
+              onChange={(event) => selectCustomer(event.target.value)}>
               <option value="">New customer</option>
               {customers.map((customer) => (
                 <option key={customer.id} value={customer.id}>
@@ -244,39 +256,47 @@ export function AddOrderModal({ open, order, orders, customers, priceItems, sett
             <div className="line-items__header">
               <strong>Items</strong>
               <button
+                id="order-pricing"
                 className="secondary-button"
                 type="button"
-                onClick={() =>
-                  setDraft((current) => ({
-                    ...current,
-                    items: [...current.items, createLine(priceItems)],
-                  }))
-                }
+                onClick={addLine}
               >
                 <Plus size={17} />
-                Add
+                Add item
               </button>
             </div>
+
+            {draft.appReference && draft.requestedServices?.length ? (
+              <p className="order-requested-service">Requested services · {draft.requestedServices
+                .map(({ label, quantity }) => `${quantity} × ${label}`).join(", ")}</p>
+            ) : null}
 
             {draft.items.map((item) => (
               <div className="line-item" key={item.id}>
                 <label>
                   <span>Service</span>
-                  <select value={item.serviceType} onChange={(event) => selectPrice(item.id, event.target.value)}>
-                    {priceItems
-                      .filter((price) => price.active !== false)
-                      .map((price) => (
+                  {activePrices.length ? (
+                    <select required value={item.serviceType} onChange={(event) => selectPrice(item.id, event.target.value)}>
+                      <option value="" disabled>Select service</option>
+                      {item.serviceType && !activePrices.some((price) => price.serviceType === item.serviceType) ? (
+                        <option value={item.serviceType}>{item.serviceType}</option>
+                      ) : null}
+                      {activePrices.map((price) => (
                         <option key={price.id} value={price.serviceType}>
                           {price.serviceType}
                         </option>
                       ))}
-                  </select>
+                    </select>
+                  ) : (
+                    <input required value={item.serviceType} onChange={(event) => updateLine(item.id, { serviceType: event.target.value })} />
+                  )}
                 </label>
                 <label>
                   <span>Qty</span>
                   <input
                     type="number"
                     min="0"
+                    required
                     value={item.quantity}
                     onChange={(event) => updateLine(item.id, { quantity: event.target.value })}
                   />
@@ -286,6 +306,8 @@ export function AddOrderModal({ open, order, orders, customers, priceItems, sett
                   <input
                     type="number"
                     min="0"
+                    step="0.01"
+                    required
                     value={item.customerPrice}
                     onChange={(event) => updateLine(item.id, { customerPrice: event.target.value })}
                   />
@@ -305,10 +327,7 @@ export function AddOrderModal({ open, order, orders, customers, priceItems, sett
                   onClick={() =>
                     setDraft((current) => ({
                       ...current,
-                      items:
-                        current.items.length === 1
-                          ? current.items
-                          : current.items.filter((line) => line.id !== item.id),
+                      items: current.items.filter((line) => line.id !== item.id),
                     }))
                   }
                   title="Remove item"
@@ -331,9 +350,10 @@ export function AddOrderModal({ open, order, orders, customers, priceItems, sett
           </label>
 
           <label>
-            <span>Payment</span>
+            <span>Payment status</span>
             <select
-              value={draft.paymentStatus}
+              id="order-payment-status"
+              value={draft.paymentStatus || "Pending"}
               onChange={(event) => updateField("paymentStatus", event.target.value)}
             >
               {PAYMENT_STATUSES.map((status) => (
@@ -345,8 +365,8 @@ export function AddOrderModal({ open, order, orders, customers, priceItems, sett
           </label>
 
           <label>
-            <span>Mode</span>
-            <select value={draft.paymentMode} onChange={(event) => updateField("paymentMode", event.target.value)}>
+            <span>Payment mode</span>
+            <select id="order-payment-mode" value={draft.paymentMode || ""} onChange={(event) => updateField("paymentMode", event.target.value)}>
               <option value="">Pending</option>
               {PAYMENT_MODES.map((mode) => (
                 <option key={mode} value={mode}>

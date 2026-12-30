@@ -1,4 +1,5 @@
 import { createSeedData } from "../data/seedData";
+import { createReceiptAllocator, highestOrderNumber, receiptNumber } from "../utils/helpers";
 import { getFirebaseDb } from "./firebase";
 
 const COLLECTIONS = {
@@ -78,6 +79,96 @@ export async function updateDocument(collectionName, id, patch) {
   await updateDoc(doc(db, COLLECTIONS[collectionName], id), withTimestamps(patch, serverTimestamp));
 }
 
+// Read the shared sequence first so concurrent allocations invalidate this
+// transaction and retry with a fresh view of both collections.
+async function loadReceiptAllocator(api, transaction, sequence) {
+  const { db, collection, getDocsFromServer, query, where } = api;
+  const counter = await transaction.get(sequence);
+  const [orders, assignments] = await Promise.all([
+    getDocsFromServer(collection(db, COLLECTIONS.orders)),
+    getDocsFromServer(query(collection(db, COLLECTIONS.settings), where("kind", "==", "app-order-number"))),
+  ]);
+  const records = [
+    ...orders.docs.map((entry) => ({ ...entry.data(), id: entry.id })),
+    ...assignments.docs.map((entry) => entry.data()),
+  ];
+  const allocate = createReceiptAllocator(records);
+  let lastNumber = Math.max(highestOrderNumber(records), counter.data()?.lastNumber || 0);
+  return {
+    allocate,
+    saveSequence(receiptId) {
+      lastNumber = Math.max(lastNumber, receiptNumber(receiptId));
+      transaction.set(sequence, { lastNumber, revision: (counter.data()?.revision || 0) + 1 });
+    },
+  };
+}
+
+export async function releaseAppOrderNumber(reference) {
+  await deleteDocument("settings", `app-order-number-${reference}`);
+}
+
+export async function assignAppOrderNumbers(references, signal) {
+  const numbers = new Map();
+  if (!references.length) return numbers;
+  const api = await getFirestoreApi();
+  const { db, collection, doc, getDocsFromServer, query, runTransaction, where } = api;
+  const settings = collection(db, COLLECTIONS.settings);
+  const saved = await getDocsFromServer(query(settings, where("kind", "==", "app-order-number")));
+  for (const entry of saved.docs) {
+    const { reference, receiptId } = entry.data();
+    numbers.set(reference, receiptId);
+  }
+  const pending = [...new Set(references)].filter((reference) => !numbers.has(reference));
+  if (!pending.length) return numbers;
+
+  const sequence = doc(settings, "order-sequence");
+  for (let offset = 0; offset < pending.length; offset += 100) {
+    signal?.throwIfAborted();
+    const entries = pending.slice(offset, offset + 100);
+    const assigned = await runTransaction(db, async (transaction) => {
+      signal?.throwIfAborted();
+      const refs = entries.map((reference) => doc(settings, `app-order-number-${reference}`));
+      const { allocate, saveSequence } = await loadReceiptAllocator(api, transaction, sequence);
+      const mappings = await Promise.all(refs.map((ref) => transaction.get(ref)));
+      let lastAssigned;
+      const result = entries.map((reference, index) => {
+        const existing = mappings[index].data()?.receiptId;
+        if (existing) return [reference, existing];
+        const receiptId = allocate();
+        lastAssigned = receiptId;
+        transaction.set(refs[index], { kind: "app-order-number", reference, receiptId });
+        return [reference, receiptId];
+      });
+      if (lastAssigned) saveSequence(lastAssigned);
+      return result;
+    });
+    for (const [reference, receiptId] of assigned) numbers.set(reference, receiptId);
+  }
+  return numbers;
+}
+
+export async function createNumberedOrder(order, customer) {
+  const api = await getFirestoreApi();
+  const { db, doc, runTransaction, serverTimestamp } = api;
+  const sequence = doc(db, COLLECTIONS.settings, "order-sequence");
+  return runTransaction(db, async (transaction) => {
+    const { allocate, saveSequence } = await loadReceiptAllocator(api, transaction, sequence);
+    const receiptId = allocate();
+    const id = receiptId.toLowerCase();
+    const orderRef = doc(db, COLLECTIONS.orders, id);
+    if ((await transaction.get(orderRef)).exists()) {
+      throw new Error("An order already uses this receipt number. Try saving again.");
+    }
+    const payload = { ...order, id, receiptId };
+    saveSequence(receiptId);
+    transaction.set(orderRef, withTimestamps(payload, serverTimestamp));
+    if (customer) {
+      transaction.set(doc(db, COLLECTIONS.customers, customer.id), withTimestamps(customer, serverTimestamp), { merge: true });
+    }
+    return payload;
+  });
+}
+
 export async function deleteDocument(collectionName, id) {
   const { db, deleteDoc, doc } = await getFirestoreApi();
   await deleteDoc(doc(db, COLLECTIONS[collectionName], id));
@@ -152,7 +243,22 @@ export async function createExpenseSettlement(settlement, expenseIds) {
 }
 
 export async function importDataToFirestore(data, { source = "import" } = {}) {
-  const { db, doc, serverTimestamp, writeBatch } = await getFirestoreApi();
+  const { db, collection, doc, getDocsFromServer, query, runTransaction, serverTimestamp, where, writeBatch } = await getFirestoreApi();
+  const highestImported = highestOrderNumber(data.orders || []);
+  if (highestImported) {
+    const settings = collection(db, COLLECTIONS.settings);
+    const sequence = doc(settings, "order-sequence");
+    await runTransaction(db, async (transaction) => {
+      const counter = await transaction.get(sequence);
+      if (highestImported > (counter.data()?.lastNumber || 0)) {
+        transaction.set(sequence, { lastNumber: highestImported });
+      }
+    });
+    const importedNumbers = new Set(data.orders.map((order) => receiptNumber(order.receiptId)));
+    const assignments = await getDocsFromServer(query(settings, where("kind", "==", "app-order-number")));
+    const conflict = assignments.docs.find((entry) => importedNumbers.has(receiptNumber(entry.data().receiptId)));
+    if (conflict) throw new Error(`Receipt ${conflict.data().receiptId} already belongs to an app order.`);
+  }
   const writes = [];
 
   const addWrite = (collectionName, id, payload) => {
